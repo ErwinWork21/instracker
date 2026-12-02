@@ -346,6 +346,9 @@ body {
   grid-template-columns: repeat(5, 1fr);
   gap: 10px;
 }
+.lessons-grid.lessons-grid-12 {
+  grid-template-columns: repeat(4, 1fr);
+}
 
 .lesson-cell {
   border: 1px solid var(--border);
@@ -506,6 +509,30 @@ body {
   color: var(--text-secondary);
 }
 .tag-accent { background: var(--accent-glow); border-color: rgba(91,106,240,0.4); color: var(--accent-light); }
+.tag-coder-program { background: rgba(14, 165, 233, 0.16); border-color: rgba(56, 189, 248, 0.45); color: #38bdf8; }
+.tag-coder-basic { background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.45); color: #38bdf8; }
+.tag-coder-intermediate { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.45); color: #fbbf24; }
+.tag-coder-advance { background: rgba(168, 85, 247, 0.16); border-color: rgba(168, 85, 247, 0.45); color: #c084fc; }
+.tag-level-select {
+  appearance: none;
+  cursor: pointer;
+  padding: 2px 22px 2px 8px;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: 1px solid var(--border);
+  outline: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23e8eaf6' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  transition: filter var(--transition);
+}
+.tag-level-select:hover:not(:disabled) { filter: brightness(1.15); }
+.tag-level-select option, .tag-level-select optgroup {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
 .tag-graduate { background: rgba(168, 85, 247, 0.15); border-color: rgba(168, 85, 247, 0.45); color: #c084fc; font-weight: 700; }
 .tag-completed { background: var(--success-bg); border-color: rgba(34, 197, 94, 0.45); color: var(--success); }
 
@@ -513,7 +540,7 @@ body {
 @media (max-width: 640px) {
   .main { padding: 16px; }
   .students-grid { grid-template-columns: 1fr; }
-  .lessons-grid { grid-template-columns: repeat(2, 1fr); }
+  .lessons-grid, .lessons-grid.lessons-grid-12 { grid-template-columns: repeat(2, 1fr); }
   .two-col, .three-col { grid-template-columns: 1fr; }
   .filters-bar .input { max-width: 100%; }
   .filters-bar .select { max-width: 100%; }

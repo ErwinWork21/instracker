@@ -3,9 +3,14 @@ import { supabase } from '../supabase'
 import { formatDateTime, computeTermStatus } from '../utils'
 import toast from 'react-hot-toast'
 
-export default function ProgressTab({ progressUpdate, attendanceCount, studentId, termId, termData, onRefresh }) {
+export default function ProgressTab({ progressUpdate, attendanceCount, studentId, termId, termData, cycleConfig, onRefresh }) {
   const [saving, setSaving] = useState(false)
-  const alertActive = attendanceCount >= 8
+  const {
+    cycleLabel = 'Term',
+    totalLessons = 10,
+    progressThreshold = 8,
+  } = cycleConfig || {}
+  const alertActive = attendanceCount >= progressThreshold
 
   const handleStatusChange = async (newStatus) => {
     if (!progressUpdate) {
@@ -57,12 +62,12 @@ export default function ProgressTab({ progressUpdate, attendanceCount, studentId
       {/* Alert */}
       {alertActive ? (
         <div className="alert-badge alert-badge-warning" style={{ fontSize: '0.9rem', padding: '10px 16px' }}>
-          ⚠ Progress Update is required — 8+ attendances completed
+          ⚠ Progress Update is required — {progressThreshold}+ attendances completed
         </div>
       ) : (
         <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', display: 'flex', gap: 8, alignItems: 'center' }}>
           <span>📋</span>
-          <span>Progress Update alert activates after 8 attendances. Currently: {attendanceCount} / 10</span>
+          <span>Progress Update alert activates after {progressThreshold} attendances. Currently: {attendanceCount} / {totalLessons}</span>
         </div>
       )}
 
@@ -108,7 +113,7 @@ export default function ProgressTab({ progressUpdate, attendanceCount, studentId
       </div>
 
       <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', background: 'var(--bg-input)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }}>
-        💡 <strong>Aturan Status Term:</strong> Jika Progress Update dan Video Editing keduanya <em>Completed</em>, status term otomatis menjadi <strong>Completed</strong> (atau <strong>Graduate 🎓</strong> jika di Term 4).
+        💡 <strong>Aturan Status {cycleLabel}:</strong> Jika Progress Update dan Video Editing keduanya <em>Completed</em>, status {cycleLabel.toLowerCase()} otomatis menjadi <strong>Completed</strong>{cycleLabel === 'Term' ? ' (atau Graduate 🎓 jika di Term 4)' : ''}.
       </div>
     </div>
   )

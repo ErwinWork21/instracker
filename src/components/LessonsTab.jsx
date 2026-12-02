@@ -3,14 +3,21 @@ import { supabase } from '../supabase'
 import { formatDateTime } from '../utils'
 import toast from 'react-hot-toast'
 
-export default function LessonsTab({ lessons, attendanceCount, termId, onRefresh }) {
+export default function LessonsTab({ lessons, attendanceCount, termId, cycleConfig, onRefresh }) {
   const [updating, setUpdating] = useState(null)
 
-  const isUnlocked = attendanceCount >= 8
+  const {
+    totalLessons = 10,
+    progressThreshold = 8,
+    lockedLessons = [9, 10],
+  } = cycleConfig || {}
+
+  const isUnlocked = attendanceCount >= progressThreshold
+  const lockedLabel = lockedLessons.join(' & ')
 
   const handleToggle = async (lesson) => {
-    if ([9, 10].includes(lesson.lesson_number) && !isUnlocked && !lesson.attendance) {
-      toast.error('Complete 8 attendances first to unlock Lesson 9 & 10')
+    if (lockedLessons.includes(lesson.lesson_number) && !isUnlocked && !lesson.attendance) {
+      toast.error(`Complete ${progressThreshold} attendances first to unlock Lesson ${lockedLabel}`)
       return
     }
 
@@ -42,14 +49,14 @@ export default function LessonsTab({ lessons, attendanceCount, termId, onRefresh
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
           {isUnlocked
-            ? '🔓 Lesson 9 & 10 unlocked (8+ attendances)'
-            : `🔒 ${8 - attendanceCount} more attendance(s) needed to unlock Lesson 9 & 10`}
+            ? `🔓 Lesson ${lockedLabel} unlocked (${progressThreshold}+ attendances)`
+            : `🔒 ${progressThreshold - attendanceCount} more attendance(s) needed to unlock Lesson ${lockedLabel}`}
         </span>
         <span style={{
           fontSize: '0.9rem', fontWeight: 700,
           color: isUnlocked ? 'var(--success)' : 'var(--text-secondary)'
         }}>
-          {attendanceCount} / 10
+          {attendanceCount} / {totalLessons}
         </span>
       </div>
 
@@ -58,15 +65,15 @@ export default function LessonsTab({ lessons, attendanceCount, termId, onRefresh
         <div className="attendance-bar-track">
           <div
             className={`attendance-bar-fill${isUnlocked ? ' complete' : ''}`}
-            style={{ width: `${Math.min((attendanceCount / 10) * 100, 100)}%` }}
+            style={{ width: `${Math.min((attendanceCount / totalLessons) * 100, 100)}%` }}
           />
         </div>
       </div>
 
       {/* Lessons grid */}
-      <div className="lessons-grid">
+      <div className={`lessons-grid${totalLessons === 12 ? ' lessons-grid-12' : ''}`}>
         {lessons.map(lesson => {
-          const isLocked = [9, 10].includes(lesson.lesson_number) && !isUnlocked
+          const isLocked = lockedLessons.includes(lesson.lesson_number) && !isUnlocked
           const isChecked = lesson.attendance
           const isLoading = updating === lesson.id
 
@@ -77,7 +84,7 @@ export default function LessonsTab({ lessons, attendanceCount, termId, onRefresh
             >
               <div className="lesson-number">Lesson {lesson.lesson_number}</div>
               {isLocked ? (
-                <div className="lesson-lock-icon" data-tooltip="Complete 8 attendances to unlock">🔒</div>
+                <div className="lesson-lock-icon" data-tooltip={`Complete ${progressThreshold} attendances to unlock`}>🔒</div>
               ) : (
                 <label className="lesson-checkbox">
                   <input

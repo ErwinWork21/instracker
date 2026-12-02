@@ -1,7 +1,13 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from './supabase'
-import { countAttendance, shouldShowVideoEditingAlert, formatDateTime } from './utils'
-import { PROGRAMS } from './config'
+import {
+  countAttendance,
+  shouldShowVideoEditingAlert,
+  getCycleConfig,
+  isCoderProgram,
+  getCoderLevelTier,
+} from './utils'
+import { SUBSCRIPTION_OPTIONS } from './config'
 import Dashboard from './components/Dashboard'
 import StudentModal from './components/StudentModal'
 import AddStudentModal from './components/AddStudentModal'
@@ -16,6 +22,7 @@ export default function App() {
   // Filter state
   const [search, setSearch] = useState('')
   const [filterProgram, setFilterProgram] = useState('')
+  const [filterCoderLevel, setFilterCoderLevel] = useState('')
   const [filterTerm, setFilterTerm] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
   const [filterProgressUpdate, setFilterProgressUpdate] = useState('')
@@ -26,6 +33,7 @@ export default function App() {
   const handleResetFilters = () => {
     setSearch('')
     setFilterProgram('')
+    setFilterCoderLevel('')
     setFilterTerm('')
     setFilterStatus('')
     setFilterProgressUpdate('')
@@ -70,18 +78,21 @@ export default function App() {
     const activeTerm = student.terms?.find(t => t.id === student.active_term_id)
     const lessons = activeTerm?.lessons || []
     const attendanceCount = countAttendance(lessons)
-    const lesson10 = lessons.find(l => l.lesson_number === 10)
+    const cycleConfig = getCycleConfig(student.program, activeTerm)
+    const finalLesson = lessons.find(l => l.lesson_number === cycleConfig.finalLessonNumber)
     const progressUpdate = activeTerm?.progress_updates?.[0]
     const videoEditing = activeTerm?.video_editing?.[0]
 
-    const hasProgressAlert = attendanceCount >= 8 && progressUpdate?.status !== 'Completed'
-    const hasVideoAlert = shouldShowVideoEditingAlert(lesson10?.attendance_at) && videoEditing?.status !== 'Completed'
+    const hasProgressAlert = attendanceCount >= cycleConfig.progressThreshold && progressUpdate?.status !== 'Completed'
+    const hasVideoAlert = shouldShowVideoEditingAlert(finalLesson?.attendance_at) && videoEditing?.status !== 'Completed'
 
     return {
       ...student,
       activeTerm,
       lessons,
       attendanceCount,
+      cycleConfig,
+      finalLesson,
       progressUpdate,
       videoEditing,
       hasProgressAlert,
@@ -89,10 +100,32 @@ export default function App() {
     }
   })
 
+  // Collect all Subscription names dynamically (default + any existing higher subscriptions)
+  const subscriptionSet = new Set(SUBSCRIPTION_OPTIONS)
+  enrichedStudents.forEach(s => {
+    if (s.activeTerm?.term_number?.startsWith('Subscription ')) {
+      subscriptionSet.add(s.activeTerm.term_number)
+    }
+  })
+  const subscriptionOptions = Array.from(subscriptionSet).sort((a, b) => {
+    const numA = parseInt(a.replace('Subscription ', ''), 10) || 0
+    const numB = parseInt(b.replace('Subscription ', ''), 10) || 0
+    return numA - numB
+  })
+
   // Apply filters
   const filtered = enrichedStudents.filter(s => {
     if (search && !s.name.toLowerCase().includes(search.toLowerCase())) return false
     if (filterProgram && s.program !== filterProgram) return false
+    if (filterCoderLevel) {
+      if (!isCoderProgram(s.program)) return false
+      if (filterCoderLevel.startsWith('tier:')) {
+        const tier = filterCoderLevel.replace('tier:', '')
+        if (getCoderLevelTier(s.coder_level) !== tier) return false
+      } else if (s.coder_level !== filterCoderLevel) {
+        return false
+      }
+    }
     if (filterTerm && s.activeTerm?.term_number !== filterTerm) return false
     if (filterStatus && s.activeTerm?.status !== filterStatus) return false
 
@@ -148,8 +181,11 @@ export default function App() {
           setSearch={setSearch}
           filterProgram={filterProgram}
           setFilterProgram={setFilterProgram}
+          filterCoderLevel={filterCoderLevel}
+          setFilterCoderLevel={setFilterCoderLevel}
           filterTerm={filterTerm}
           setFilterTerm={setFilterTerm}
+          subscriptionOptions={subscriptionOptions}
           filterStatus={filterStatus}
           setFilterStatus={setFilterStatus}
           filterProgressUpdate={filterProgressUpdate}

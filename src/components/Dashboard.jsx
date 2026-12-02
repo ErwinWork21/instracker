@@ -1,4 +1,4 @@
-import { PROGRAMS, TERM_OPTIONS } from '../config'
+import { PROGRAMS, TERM_OPTIONS, CODER_LEVELS } from '../config'
 import StudentCard from './StudentCard'
 import AlertMonitor from './AlertMonitor'
 
@@ -10,8 +10,11 @@ export default function Dashboard({
   setSearch,
   filterProgram,
   setFilterProgram,
+  filterCoderLevel,
+  setFilterCoderLevel,
   filterTerm,
   setFilterTerm,
+  subscriptionOptions = [],
   filterStatus,
   setFilterStatus,
   filterProgressUpdate,
@@ -27,6 +30,7 @@ export default function Dashboard({
   const isFiltered = Boolean(
     search ||
     filterProgram ||
+    filterCoderLevel ||
     filterTerm ||
     filterStatus ||
     filterProgressUpdate ||
@@ -94,15 +98,31 @@ export default function Dashboard({
           <option value="">Semua Program</option>
           {PROGRAMS.map(p => <option key={p} value={p}>{p}</option>)}
         </select>
+        <select className="select" value={filterCoderLevel} onChange={e => setFilterCoderLevel(e.target.value)}>
+          <option value="">Level Coder: Semua</option>
+          <optgroup label="Tier Level">
+            <option value="tier:basic">Basic (1–2)</option>
+            <option value="tier:intermediate">Intermediate (1–2)</option>
+            <option value="tier:advance">Advance (1–3)</option>
+          </optgroup>
+          <optgroup label="Level Spesifik">
+            {CODER_LEVELS.map(lvl => <option key={lvl} value={lvl}>{lvl}</option>)}
+          </optgroup>
+        </select>
         <select className="select" value={filterTerm} onChange={e => setFilterTerm(e.target.value)}>
-          <option value="">Semua Term</option>
-          {TERM_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
+          <option value="">Semua Term / Sub</option>
+          <optgroup label="Term (Kinder & Junior)">
+            {TERM_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
+          </optgroup>
+          <optgroup label="Subscription (Coder)">
+            {subscriptionOptions.map(sub => <option key={sub} value={sub}>{sub}</option>)}
+          </optgroup>
         </select>
         <select className="select" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
-          <option value="">Status Term (Semua)</option>
-          <option value="On Progress">Term: On Progress</option>
-          <option value="Completed">Term: Completed</option>
-          <option value="Graduate">Term: Graduate 🎓</option>
+          <option value="">Status (Semua)</option>
+          <option value="On Progress">On Progress</option>
+          <option value="Completed">Completed</option>
+          <option value="Graduate">Graduate 🎓</option>
         </select>
 
         {/* SEPARATED: Filter Update Progress */}

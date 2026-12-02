@@ -3,7 +3,7 @@ import { supabase } from '../supabase'
 import { formatDateTime } from '../utils'
 import toast from 'react-hot-toast'
 
-export default function NotesTab({ studentId, termId, activeTermId, terms, lessons }) {
+export default function NotesTab({ studentId, termId, activeTermId, terms, lessons, cycleLabel = 'Term' }) {
   const [notes, setNotes] = useState([])
   const [loading, setLoading] = useState(true)
   const [noteText, setNoteText] = useState('')
@@ -85,7 +85,7 @@ export default function NotesTab({ studentId, termId, activeTermId, terms, lesso
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="two-col">
             <div className="form-group">
-              <label className="form-label">Term</label>
+              <label className="form-label">{cycleLabel}</label>
               <select
                 className="select"
                 value={selectedTermForNote}

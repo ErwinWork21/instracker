@@ -3,11 +3,16 @@ import { supabase } from '../supabase'
 import { formatDateTime, formatDate, shouldShowVideoEditingAlert, computeTermStatus } from '../utils'
 import toast from 'react-hot-toast'
 
-export default function VideoTab({ videoEditing, lesson10, showAlert, studentId, termId, termData, onRefresh }) {
+export default function VideoTab({ videoEditing, finalLesson, showAlert, studentId, termId, termData, cycleConfig, onRefresh }) {
   const [saving, setSaving] = useState(false)
 
-  const lesson10Done = lesson10?.attendance === true
-  const lesson10Date = lesson10?.attendance_at
+  const {
+    cycleLabel = 'Term',
+    finalLessonNumber = 10,
+  } = cycleConfig || {}
+
+  const finalLessonDone = finalLesson?.attendance === true
+  const finalLessonDate = finalLesson?.attendance_at
 
   const handleStatusChange = async (newStatus) => {
     if (!videoEditing) {
@@ -56,26 +61,26 @@ export default function VideoTab({ videoEditing, lesson10, showAlert, studentId,
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20, paddingTop: 16 }}>
-      {/* Lesson 10 status */}
+      {/* Final Lesson status */}
       <div className="card">
-        <div className="form-label" style={{ marginBottom: 8 }}>Lesson 10 Status</div>
-        {lesson10Done ? (
+        <div className="form-label" style={{ marginBottom: 8 }}>Lesson {finalLessonNumber} Status</div>
+        {finalLessonDone ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <div className="alert-badge alert-badge-success" style={{ width: 'fit-content' }}>
-              ✓ Lesson 10 completed
+              ✓ Lesson {finalLessonNumber} completed
             </div>
             <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: 4 }}>
-              Attendance: {formatDateTime(lesson10Date)}
+              Attendance: {formatDateTime(finalLessonDate)}
             </div>
-            {lesson10Date && (
+            {finalLessonDate && (
               <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                Video Editing alert from: {formatDate(new Date(new Date(lesson10Date).getTime() + 86400000).toISOString())}
+                Video Editing alert from: {formatDate(new Date(new Date(finalLessonDate).getTime() + 86400000).toISOString())}
               </div>
             )}
           </div>
         ) : (
           <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-            🔒 Lesson 10 not yet completed. Complete Lesson 10 attendance to enable Video Editing tracking.
+            🔒 Lesson {finalLessonNumber} not yet completed. Complete Lesson {finalLessonNumber} attendance to enable Video Editing tracking.
           </div>
         )}
       </div>
@@ -83,12 +88,12 @@ export default function VideoTab({ videoEditing, lesson10, showAlert, studentId,
       {/* Alert */}
       {showAlert ? (
         <div className="alert-badge alert-badge-info" style={{ fontSize: '0.9rem', padding: '10px 16px' }}>
-          🎬 Video Editing is required — H+1 after Lesson 10
+          🎬 Video Editing is required — H+1 after Lesson {finalLessonNumber}
         </div>
-      ) : lesson10Done && !showAlert ? (
+      ) : finalLessonDone && !showAlert ? (
         <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', display: 'flex', gap: 8, alignItems: 'center' }}>
           <span>⏰</span>
-          <span>Video Editing alert will appear the day after Lesson 10 attendance.</span>
+          <span>Video Editing alert will appear the day after Lesson {finalLessonNumber} attendance.</span>
         </div>
       ) : null}
 
@@ -133,7 +138,7 @@ export default function VideoTab({ videoEditing, lesson10, showAlert, studentId,
       </div>
 
       <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', background: 'var(--bg-input)', padding: '10px 14px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }}>
-        💡 <strong>Aturan Status Term:</strong> Jika Progress Update dan Video Editing keduanya <em>Completed</em>, status term otomatis menjadi <strong>Completed</strong> (atau <strong>Graduate 🎓</strong> jika di Term 4).
+        💡 <strong>Aturan Status {cycleLabel}:</strong> Jika Progress Update dan Video Editing keduanya <em>Completed</em>, status {cycleLabel.toLowerCase()} otomatis menjadi <strong>Completed</strong>{cycleLabel === 'Term' ? ' (atau Graduate 🎓 jika di Term 4)' : ''}.
       </div>
     </div>
   )

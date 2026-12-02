@@ -54,10 +54,10 @@ export function countAttendance(lessons) {
 }
 
 /**
- * Calculate Term Status based on Progress Update and Video Editing statuses:
+ * Calculate Term / Subscription Status based on Progress Update and Video Editing statuses:
  * - If both are Completed:
  *   - Term 4 => 'Graduate'
- *   - Foundation 1-2 & Term 1-3 => 'Completed'
+ *   - Foundation 1-2, Term 1-3, Subscription 1..N => 'Completed'
  * - Otherwise => 'On Progress'
  */
 export function computeTermStatus(termNumber, progressStatus, videoStatus) {
@@ -65,5 +65,64 @@ export function computeTermStatus(termNumber, progressStatus, videoStatus) {
     return termNumber === 'Term 4' ? 'Graduate' : 'Completed'
   }
   return 'On Progress'
+}
+
+/**
+ * Returns true if the student/program is Coder.
+ */
+export function isCoderProgram(program) {
+  return program === 'Coder'
+}
+
+/**
+ * Returns cycle configuration (Term vs Subscription, 10 vs 12 lessons, thresholds).
+ */
+export function getCycleConfig(program, term = null) {
+  const isCoder = isCoderProgram(program)
+  const totalLessons = term?.total_lessons || (isCoder ? 12 : 10)
+  const isTwelve = totalLessons === 12
+  return {
+    isCoder,
+    cycleLabel: isCoder ? 'Subscription' : 'Term',
+    totalLessons,
+    progressThreshold: isTwelve ? 10 : 8,
+    lockedLessons: isTwelve ? [11, 12] : [9, 10],
+    finalLessonNumber: totalLessons,
+  }
+}
+
+/**
+ * Returns tier key ('basic' | 'intermediate' | 'advance' | null) for a Coder level.
+ */
+export function getCoderLevelTier(level) {
+  if (!level) return null
+  if (level.startsWith('Basic')) return 'basic'
+  if (level.startsWith('Intermediate')) return 'intermediate'
+  if (level.startsWith('Advance')) return 'advance'
+  return null
+}
+
+/**
+ * Returns CSS tag class for a Coder level badge.
+ */
+export function getCoderLevelTagClass(level) {
+  const tier = getCoderLevelTier(level)
+  if (tier === 'basic') return 'tag-coder-basic'
+  if (tier === 'intermediate') return 'tag-coder-intermediate'
+  if (tier === 'advance') return 'tag-coder-advance'
+  return ''
+}
+
+/**
+ * Compute next sequential subscription name (e.g. Subscription 1 -> Subscription 2).
+ */
+export function getNextSubscriptionName(terms = []) {
+  const maxNum = terms.reduce((max, t) => {
+    const match = /^Subscription (\d+)$/.exec(t.term_number || '')
+    if (!match) return max
+    const num = parseInt(match[1], 10)
+    return num > max ? num : max
+  }, 0)
+  return `Subscription ${maxNum + 1}`
 }
 

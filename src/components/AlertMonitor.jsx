@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatDate } from '../utils'
+import { formatDate, getCycleConfig, isCoderProgram, getCoderLevelTagClass } from '../utils'
 
 export default function AlertMonitor({
   allStudents,
@@ -99,7 +99,7 @@ export default function AlertMonitor({
               </span>
             </div>
             <div className="alert-panel-criteria">
-              Kriteria: Absensi ≥ 8/10 dan status laporan masih On Progress
+              Kriteria: Absensi ≥ 8/10 (Kinder/Junior) atau ≥ 10/12 (Coder) dan status laporan masih On Progress
             </div>
 
             <div className="alert-student-list">
@@ -108,28 +108,38 @@ export default function AlertMonitor({
                   <span>✓</span> Tidak ada update progress yang tertunda
                 </div>
               ) : (
-                progressAlertStudents.map(student => (
-                  <div key={student.id} className="alert-student-item">
-                    <div className="alert-student-info">
-                      <div className="alert-student-name">{student.name}</div>
-                      <div className="alert-student-meta">
-                        <span>{student.program}</span>
-                        <span className="dot">•</span>
-                        <span>{student.activeTerm?.term_number || 'Term —'}</span>
-                        <span className="dot">•</span>
-                        <span className="att-highlight">
-                          Absensi: {student.attendanceCount} / 10
-                        </span>
+                progressAlertStudents.map(student => {
+                  const { totalLessons } = student.cycleConfig || getCycleConfig(student.program, student.activeTerm)
+                  return (
+                    <div key={student.id} className="alert-student-item">
+                      <div className="alert-student-info">
+                        <div className="alert-student-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span>{student.name}</span>
+                          {isCoderProgram(student.program) && student.coder_level && (
+                            <span className={`tag ${getCoderLevelTagClass(student.coder_level)}`} style={{ fontSize: '0.68rem', padding: '1px 6px' }}>
+                              {student.coder_level}
+                            </span>
+                          )}
+                        </div>
+                        <div className="alert-student-meta">
+                          <span>{student.program}</span>
+                          <span className="dot">•</span>
+                          <span>{student.activeTerm?.term_number || '—'}</span>
+                          <span className="dot">•</span>
+                          <span className="att-highlight">
+                            Absensi: {student.attendanceCount} / {totalLessons}
+                          </span>
+                        </div>
                       </div>
+                      <button
+                        className="btn btn-sm btn-primary-outline"
+                        onClick={() => onOpenStudent(student, 'Progress Update')}
+                      >
+                        Buka Progress →
+                      </button>
                     </div>
-                    <button
-                      className="btn btn-sm btn-primary-outline"
-                      onClick={() => onOpenStudent(student, 'Progress Update')}
-                    >
-                      Buka Progress →
-                    </button>
-                  </div>
-                ))
+                  )
+                })
               )}
             </div>
           </div>
@@ -146,7 +156,7 @@ export default function AlertMonitor({
               </span>
             </div>
             <div className="alert-panel-criteria">
-              Kriteria: Lesson 10 sudah selesai dan video editing masih On Progress
+              Kriteria: Lesson terakhir (10 / 12) sudah selesai dan video editing masih On Progress
             </div>
 
             <div className="alert-student-list">
@@ -156,20 +166,28 @@ export default function AlertMonitor({
                 </div>
               ) : (
                 videoAlertStudents.map(student => {
-                  const lesson10 = student.lessons?.find(l => l.lesson_number === 10)
+                  const { finalLessonNumber } = student.cycleConfig || getCycleConfig(student.program, student.activeTerm)
+                  const finalLesson = student.finalLesson || student.lessons?.find(l => l.lesson_number === finalLessonNumber)
                   return (
                     <div key={student.id} className="alert-student-item">
                       <div className="alert-student-info">
-                        <div className="alert-student-name">{student.name}</div>
+                        <div className="alert-student-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span>{student.name}</span>
+                          {isCoderProgram(student.program) && student.coder_level && (
+                            <span className={`tag ${getCoderLevelTagClass(student.coder_level)}`} style={{ fontSize: '0.68rem', padding: '1px 6px' }}>
+                              {student.coder_level}
+                            </span>
+                          )}
+                        </div>
                         <div className="alert-student-meta">
                           <span>{student.program}</span>
                           <span className="dot">•</span>
-                          <span>{student.activeTerm?.term_number || 'Term —'}</span>
-                          {lesson10?.attendance_at && (
+                          <span>{student.activeTerm?.term_number || '—'}</span>
+                          {finalLesson?.attendance_at && (
                             <>
                               <span className="dot">•</span>
                               <span className="video-date-highlight">
-                                Lesson 10: {formatDate(lesson10.attendance_at)}
+                                Lesson {finalLesson.lesson_number}: {formatDate(finalLesson.attendance_at)}
                               </span>
                             </>
                           )}

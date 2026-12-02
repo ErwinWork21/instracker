@@ -1,16 +1,18 @@
-import { countAttendance } from '../utils'
+import { getCycleConfig, isCoderProgram, getCoderLevelTagClass } from '../utils'
 
 export default function StudentCard({ student, onClick }) {
   const {
-    name, program, activeTerm,
+    name, program, coder_level, activeTerm,
     attendanceCount, hasProgressAlert, hasVideoAlert,
   } = student
 
+  const isCoder = isCoderProgram(program)
+  const { cycleLabel, totalLessons, progressThreshold } = student.cycleConfig || getCycleConfig(program, activeTerm)
   const termLabel = activeTerm?.term_number || '—'
   const totalAttendance = attendanceCount
-  const maxAttendance = 10
+  const maxAttendance = totalLessons
   const fillPct = Math.min((totalAttendance / maxAttendance) * 100, 100)
-  const isComplete = totalAttendance >= 8
+  const isComplete = totalAttendance >= progressThreshold
 
   // Find highest attended lesson for "Current Lesson" display
   const attendedLessons = (student.lessons || [])
@@ -21,13 +23,20 @@ export default function StudentCard({ student, onClick }) {
   return (
     <div className="student-card" onClick={onClick} role="button" tabIndex={0}
       onKeyDown={e => e.key === 'Enter' && onClick()}>
-      <div>
-        <div className="student-card-name">{name}</div>
-        <div className="student-card-meta">
-          <span>{program || '—'}</span>
-          <span className="dot">•</span>
-          <span>{termLabel}</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+        <div>
+          <div className="student-card-name">{name}</div>
+          <div className="student-card-meta">
+            <span>{program || '—'}</span>
+            <span className="dot">•</span>
+            <span>{termLabel}</span>
+          </div>
         </div>
+        {isCoder && coder_level && (
+          <span className={`tag ${getCoderLevelTagClass(coder_level)}`} style={{ flexShrink: 0 }}>
+            {coder_level}
+          </span>
+        )}
       </div>
 
       <div>
@@ -55,7 +64,7 @@ export default function StudentCard({ student, onClick }) {
           </span>
         </div>
         <div className="stat-item">
-          <span className="stat-label">Term Status</span>
+          <span className="stat-label">{cycleLabel} Status</span>
           <span
             className="stat-value"
             style={{

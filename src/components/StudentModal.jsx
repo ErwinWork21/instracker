@@ -1,7 +1,13 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../supabase'
-import { formatDateTime, formatDate, shouldShowVideoEditingAlert, countAttendance } from '../utils'
-import { TERM_OPTIONS } from '../config'
+import {
+  shouldShowVideoEditingAlert,
+  countAttendance,
+  getCycleConfig,
+  getCoderLevelTagClass,
+  getNextSubscriptionName,
+} from '../utils'
+import { TERM_OPTIONS, CODER_LEVEL_GROUPS, CODER_LEVELS } from '../config'
 import LessonsTab from './LessonsTab'
 import ProgressTab from './ProgressTab'
 import VideoTab from './VideoTab'
@@ -10,7 +16,7 @@ import toast from 'react-hot-toast'
 
 const TABS = ['Lessons', 'Progress Update', 'Video Editing', "Teacher's Notes"]
 
-export default function StudentModal({ student: initialStudent, onClose, onRefresh, initialTab = 'Lessons' }) {
+export default function StudentModal({ student: initialStudent, onClose, onRefresh, onRefreshKeepOpen, initialTab = 'Lessons' }) {
   const [tab, setTab] = useState(initialTab)
   const [student, setStudent] = useState(initialStudent)
 
@@ -22,6 +28,7 @@ export default function StudentModal({ student: initialStudent, onClose, onRefre
   const [termData, setTermData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [addingTerm, setAddingTerm] = useState(false)
+  const [updatingLevel, setUpdatingLevel] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
   const loadStudentData = useCallback(async () => {
@@ -68,66 +75,92 @@ export default function StudentModal({ student: initialStudent, onClose, onRefre
     setSelectedTermId(termId)
   }
 
-  const handleAddTerm = async () => {
-    // Find next term based on the last/current term
-    const usedTerms = terms.map(t => t.term_number)
-    
-    // Check the latest term created (or current active/selected term)
-    const lastTerm = terms[terms.length - 1]?.term_number || termData?.term_number
-    let nextTerm = null
+  const cycleConfig = getCycleConfig(student.program, termData)
+  const { isCoder, cycleLabel, totalLessons, progressThreshold, lockedLessons, finalLessonNumber } = cycleConfig
+  const currentCoderLevel = student.coder_level || termData?.coder_level || CODER_LEVELS[0]
 
-    if (lastTerm) {
-      const currentIndex = TERM_OPTIONS.indexOf(lastTerm)
-      if (currentIndex !== -1 && currentIndex + 1 < TERM_OPTIONS.length) {
-        // Try the subsequent term in the sequence
-        const candidate = TERM_OPTIONS[currentIndex + 1]
-        if (!usedTerms.includes(candidate)) {
-          nextTerm = candidate
+  const refreshAll = async () => {
+    await loadStudentData()
+    if (onRefreshKeepOpen) await onRefreshKeepOpen()
+  }
+
+  const handleAddTerm = async () => {
+    let nextTerm = null
+    let nextTotalLessons = 10
+    let nextCoderLevel = null
+
+    if (isCoder) {
+      nextTerm = getNextSubscriptionName(terms)
+      nextTotalLessons = 12
+      nextCoderLevel = currentCoderLevel
+    } else {
+      // Find next term based on the last/current term
+      const usedTerms = terms.map(t => t.term_number)
+
+      // Check the latest term created (or current active/selected term)
+      const lastTerm = terms[terms.length - 1]?.term_number || termData?.term_number
+
+      if (lastTerm) {
+        const currentIndex = TERM_OPTIONS.indexOf(lastTerm)
+        if (currentIndex !== -1 && currentIndex + 1 < TERM_OPTIONS.length) {
+          // Try the subsequent term in the sequence
+          const candidate = TERM_OPTIONS[currentIndex + 1]
+          if (!usedTerms.includes(candidate)) {
+            nextTerm = candidate
+          }
         }
       }
-    }
 
-    // Fallback: next term in TERM_OPTIONS that is not used yet after the highest used index
-    if (!nextTerm) {
-      const highestUsedIndex = Math.max(...usedTerms.map(t => TERM_OPTIONS.indexOf(t)))
-      if (highestUsedIndex >= 0 && highestUsedIndex + 1 < TERM_OPTIONS.length) {
-        nextTerm = TERM_OPTIONS[highestUsedIndex + 1]
+      // Fallback: next term in TERM_OPTIONS that is not used yet after the highest used index
+      if (!nextTerm) {
+        const highestUsedIndex = Math.max(...usedTerms.map(t => TERM_OPTIONS.indexOf(t)))
+        if (highestUsedIndex >= 0 && highestUsedIndex + 1 < TERM_OPTIONS.length) {
+          nextTerm = TERM_OPTIONS[highestUsedIndex + 1]
+        }
       }
-    }
 
-    // Final fallback: any unused term
-    if (!nextTerm) {
-      nextTerm = TERM_OPTIONS.find(t => !usedTerms.includes(t))
-    }
+      // Final fallback: any unused term
+      if (!nextTerm) {
+        nextTerm = TERM_OPTIONS.find(t => !usedTerms.includes(t))
+      }
 
-    if (!nextTerm) { toast.error('All terms already created'); return }
+      if (!nextTerm) { toast.error('All terms already created'); return }
+    }
 
     setAddingTerm(true)
     try {
       const { data: newTerm, error: termErr } = await supabase
         .from('terms')
-        .insert({ student_id: student.id, term_number: nextTerm, status: 'On Progress' })
+        .insert({
+          student_id: student.id,
+          term_number: nextTerm,
+          total_lessons: nextTotalLessons,
+          coder_level: nextCoderLevel,
+          status: 'On Progress',
+        })
         .select()
         .single()
       if (termErr) throw termErr
 
-      const lessons = Array.from({ length: 10 }, (_, i) => ({
+      const lessons = Array.from({ length: nextTotalLessons }, (_, i) => ({
         term_id: newTerm.id,
         lesson_number: i + 1,
         attendance: false,
       }))
-      await supabase.from('lessons').insert(lessons)
+      const { error: lessonsErr } = await supabase.from('lessons').insert(lessons)
+      if (lessonsErr) throw lessonsErr
+
       await supabase.from('progress_updates').insert({ student_id: student.id, term_id: newTerm.id, status: 'On Progress' })
       await supabase.from('video_editing').insert({ student_id: student.id, term_id: newTerm.id, status: 'On Progress' })
 
-      // Set new term as active
+      // Set new term/subscription as active
       await supabase.from('students').update({ active_term_id: newTerm.id }).eq('id', student.id)
 
       toast.success(`${nextTerm} created and set as active!`)
       setSelectedTermId(newTerm.id)
-      await loadStudentData()
+      await refreshAll()
     } catch (err) {
-      toast.error('Error creating term: ' + err.message)
+      toast.error(`Error creating ${cycleLabel.toLowerCase()}: ` + err.message)
     } finally {
       setAddingTerm(false)
     }
@@ -136,10 +169,37 @@ export default function StudentModal({ student: initialStudent, onClose, onRefre
   const handleSetActiveTerm = async (termId) => {
     try {
       await supabase.from('students').update({ active_term_id: termId }).eq('id', student.id)
-      toast.success('Active term updated')
-      await loadStudentData()
+      toast.success(`Active ${cycleLabel.toLowerCase()} updated`)
+      await refreshAll()
     } catch (err) {
       toast.error('Error: ' + err.message)
+    }
+  }
+
+  const handleCoderLevelChange = async (newLevel) => {
+    if (!newLevel || newLevel === currentCoderLevel) return
+    setUpdatingLevel(true)
+    try {
+      const { error: studentErr } = await supabase
+        .from('students')
+        .update({ coder_level: newLevel })
+        .eq('id', student.id)
+      if (studentErr) throw studentErr
+
+      if (termData?.id) {
+        const { error: termErr } = await supabase
+          .from('terms')
+          .update({ coder_level: newLevel })
+          .eq('id', termData.id)
+        if (termErr) throw termErr
+      }
+
+      toast.success(`Coder level updated to ${newLevel}`)
+      await refreshAll()
+    } catch (err) {
+      toast.error('Error updating level: ' + err.message)
+    } finally {
+      setUpdatingLevel(false)
     }
   }
 
@@ -163,18 +223,35 @@ export default function StudentModal({ student: initialStudent, onClose, onRefre
   const attendanceCount = countAttendance(lessons)
   const progressUpdate = termData?.progress_updates?.[0]
   const videoEditing = termData?.video_editing?.[0]
-  const lesson10 = lessons.find(l => l.lesson_number === 10)
-  const showVideoAlert = shouldShowVideoEditingAlert(lesson10?.attendance_at)
+  const finalLesson = lessons.find(l => l.lesson_number === finalLessonNumber)
+  const showVideoAlert = shouldShowVideoEditingAlert(finalLesson?.attendance_at)
 
   return (
     <div className="modal-overlay" onClick={e => e.target === e.currentTarget && onClose()}>
       <div className="modal modal-wide">
         {/* Header */}
         <div className="modal-header">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <span className="modal-title">{student.name}</span>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <span className="tag tag-accent">{student.program}</span>
+              <span className={`tag ${isCoder ? 'tag-coder-program' : 'tag-accent'}`}>{student.program}</span>
+              {isCoder && (
+                <select
+                  className={`tag-level-select ${getCoderLevelTagClass(currentCoderLevel)}`}
+                  value={currentCoderLevel}
+                  onChange={e => handleCoderLevelChange(e.target.value)}
+                  disabled={updatingLevel}
+                  title="Ubah Level Coder"
+                >
+                  {CODER_LEVEL_GROUPS.map(g => (
+                    <optgroup key={g.group} label={g.group}>
+                      {g.levels.map(lvl => (
+                        <option key={lvl} value={lvl}>{lvl}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              )}
               {termData && (
                 <span className="tag" style={{ color: 'var(--text-secondary)' }}>
                   {termData.term_number}
@@ -201,9 +278,9 @@ export default function StudentModal({ student: initialStudent, onClose, onRefre
           </div>
         </div>
 
-        {/* Term selector */}
+        {/* Term / Subscription selector */}
         <div style={{ padding: '12px 24px', borderBottom: '1px solid var(--border)', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span className="form-label" style={{ marginRight: 4 }}>Term:</span>
+          <span className="form-label" style={{ marginRight: 4 }}>{cycleLabel}:</span>
           {terms.map(t => (
             <button
               key={t.id}
@@ -220,7 +297,7 @@ export default function StudentModal({ student: initialStudent, onClose, onRefre
             </button>
           )}
           <button className="btn btn-sm btn-ghost" onClick={handleAddTerm} disabled={addingTerm}>
-            {addingTerm ? '…' : '+ New Term'}
+            {addingTerm ? '…' : `+ New ${cycleLabel}`}
           </button>
         </div>
 
@@ -229,12 +306,12 @@ export default function StudentModal({ student: initialStudent, onClose, onRefre
           <div style={{ padding: '12px 24px', borderBottom: '1px solid var(--border)', display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'center' }}>
             <div className="stat-item">
               <span className="stat-label">Attendance</span>
-              <span className="stat-value" style={{ color: attendanceCount >= 8 ? 'var(--success)' : 'var(--text-primary)' }}>
-                {attendanceCount} / 10
+              <span className="stat-value" style={{ color: attendanceCount >= progressThreshold ? 'var(--success)' : 'var(--text-primary)' }}>
+                {attendanceCount} / {totalLessons}
               </span>
             </div>
             <div className="stat-item">
-              <span className="stat-label">Term Status</span>
+              <span className="stat-label">{cycleLabel} Status</span>
               <span
                 className="stat-value"
                 style={{
@@ -254,7 +331,7 @@ export default function StudentModal({ student: initialStudent, onClose, onRefre
                   : termData.status}
               </span>
             </div>
-            {attendanceCount >= 8 && progressUpdate?.status !== 'Completed' && (
+            {attendanceCount >= progressThreshold && progressUpdate?.status !== 'Completed' && (
               <div className="alert-badge alert-badge-warning">⚠ Progress Update Required</div>
             )}
             {showVideoAlert && videoEditing?.status !== 'Completed' && (
@@ -288,7 +365,8 @@ export default function StudentModal({ student: initialStudent, onClose, onRefre
                   lessons={lessons}
                   attendanceCount={attendanceCount}
                   termId={termData.id}
-                  onRefresh={loadStudentData}
+                  cycleConfig={cycleConfig}
+                  onRefresh={refreshAll}
                 />
               )}
               {tab === 'Progress Update' && (
@@ -298,18 +376,20 @@ export default function StudentModal({ student: initialStudent, onClose, onRefre
                   studentId={student.id}
                   termId={termData.id}
                   termData={termData}
-                  onRefresh={loadStudentData}
+                  cycleConfig={cycleConfig}
+                  onRefresh={refreshAll}
                 />
               )}
               {tab === 'Video Editing' && (
                 <VideoTab
                   videoEditing={videoEditing}
-                  lesson10={lesson10}
+                  finalLesson={finalLesson}
                   showAlert={showVideoAlert}
                   studentId={student.id}
                   termId={termData.id}
                   termData={termData}
-                  onRefresh={loadStudentData}
+                  cycleConfig={cycleConfig}
+                  onRefresh={refreshAll}
                 />
               )}
               {tab === "Teacher's Notes" && (
@@ -319,6 +399,7 @@ export default function StudentModal({ student: initialStudent, onClose, onRefre
                   activeTermId={student.active_term_id}
                   terms={terms}
                   lessons={lessons}
+                  cycleLabel={cycleLabel}
                 />
               )}
             </>
